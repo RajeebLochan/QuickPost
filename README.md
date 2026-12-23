@@ -97,14 +97,14 @@ cp quickpost/db.sqlite3 ~/quickpost-db-backup.sqlite3
 cp -r quickpost/media ~/quickpost-media-backup
 ```
 
-If you already pulled, restore them from the last commit that still had them (they stay untracked afterwards):
+If you already pulled, restore them from the last commit that still had them, `8889d96~1` (the commit just before they were untracked). They stay untracked afterwards. Run these from the repository root:
 
 ```bash
-git show main:quickpost/db.sqlite3 > quickpost/db.sqlite3
+git show 8889d96~1:quickpost/db.sqlite3 > quickpost/db.sqlite3
 ```
 
 ```bash
-git archive main quickpost/media | tar -x
+git archive 8889d96~1 quickpost/media | tar -x
 ```
 
 Then run `python manage.py migrate`. The migrations keep your data:
@@ -124,12 +124,13 @@ All configuration comes from environment variables, read from `.env` in developm
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` in debug | Comma separated |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | (empty) | For example `https://quickpost.example.com` |
 | `DATABASE_URL` | SQLite file | For example `postgres://user:pass@host:5432/quickpost` |
+| `DATABASE_CONN_MAX_AGE` | `0` | Seconds to keep database connections open. Keep `0` under Daphne (ASGI), where persistent connections leak |
 | `REDIS_URL` | (empty) | Required in production (channel layer and shared cache) |
 | `EMAIL_*`, `DEFAULT_FROM_EMAIL` | console backend in debug | SMTP settings for confirmation and reset emails |
 | `REQUIRE_EMAIL_VERIFICATION` | `True` | Posting, commenting and messaging need a confirmed email |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | (empty), `gemini-2.5-flash` | Optional, for the daily quote |
 | `MEDIA_ROOT`, `SERVE_MEDIA` | `quickpost/media`, on in debug | Where uploads live, and whether Django serves them |
-| `BEHIND_PROXY` | `False` | Trust `X-Forwarded-Proto` from your TLS proxy |
+| `BEHIND_PROXY` | `False` | Trust `X-Forwarded-Proto` from your TLS proxy, and rate-limit by the last `X-Forwarded-For` address instead of the proxy's own |
 | `RATE_LIMITS_ENABLED` | `True` | Turn off only for load testing |
 
 ## Real-time messaging: Daphne, Channels and Redis
@@ -234,7 +235,7 @@ To run it against PostgreSQL and Redis, set `DATABASE_URL` and `REDIS_URL` first
 1. Set `DJANGO_DEBUG=False`, `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `DATABASE_URL`, `REDIS_URL` and the SMTP settings.
 2. `pip install -r requirements.txt`, then `python manage.py migrate` and `python manage.py collectstatic`.
 3. Run `daphne -b 0.0.0.0 -p 8000 quickpost.asgi:application` (or several workers behind a load balancer) under systemd or a container.
-4. Put a TLS proxy (nginx, Caddy, a load balancer) in front. Forward WebSocket upgrades for `/ws/` and set `BEHIND_PROXY=True`.
+4. Put a TLS proxy (nginx, Caddy, a load balancer) in front. Forward WebSocket upgrades for `/ws/`, have the proxy send `X-Forwarded-Proto` and append the client address to `X-Forwarded-For` (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`), and set `BEHIND_PROXY=True`. Without that, every visitor shares the proxy's address, so ten login attempts from anyone lock everyone out of login for five minutes.
 5. Serve `/media/` from the proxy or object storage. Django serves it only when `SERVE_MEDIA=True`. WhiteNoise serves `/static/`.
 6. Schedule `refresh_quote` (see above).
 7. Review reports at `/admin/` (Report: dismiss, remove content, or deactivate the account).
