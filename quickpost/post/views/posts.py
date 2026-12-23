@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db.models import Prefetch
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_POST
@@ -175,6 +175,8 @@ def comment_create(request, pk):
     parent = None
     parent_id = request.POST.get("parent")
     if parent_id:
+        if not parent_id.isdigit():
+            raise Http404("Comment not found")
         parent = get_object_or_404(Comment, pk=parent_id, post=post)
     comment = services.add_comment(post, request.user, request.POST.get("content"), parent=parent)
     comment.visible_replies = []

@@ -17,7 +17,7 @@ from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 
 from . import ratelimit, services
-from .models import Conversation
+from .models import Conversation, UserProfile
 from .realtime import user_group
 
 logger = logging.getLogger(__name__)
@@ -92,7 +92,12 @@ class LiveConsumer(AsyncWebsocketConsumer):
 
     def _save_message(self, conversation_id, content):
         ratelimit.check("message_send", f"u{self.user.pk}", 30, 60)
-        if not self.user.profile.email_verified and settings.QUICKPOST["REQUIRE_EMAIL_VERIFICATION"]:
+        # Read the account fresh: a socket can stay open for hours, and the account
+        # may have been suspended, deactivated or confirmed since it connected.
+        profile = UserProfile.objects.select_related("user").filter(user_id=self.user.pk).first()
+        if profile is None or not profile.user.is_active or profile.is_deactivated:
+            raise PermissionDenied
+        if not profile.email_verified and settings.QUICKPOST["REQUIRE_EMAIL_VERIFICATION"]:
             raise PermissionDenied
         conversation = Conversation.objects.get(pk=conversation_id)
         return services.send_message(conversation, self.user, content if isinstance(content, str) else "")

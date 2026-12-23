@@ -89,7 +89,8 @@ def get_visible_post(request, pk, annotate=False):
         qs = selectors.annotate_posts(qs, request.user)
     try:
         return qs.get(pk=pk)
-    except Post.DoesNotExist:
+    except (Post.DoesNotExist, ValueError, TypeError):
+        # ValueError: a non-numeric id from the query string, e.g. /compose/?quote=abc
         raise Http404("Post not found") from None
 
 
