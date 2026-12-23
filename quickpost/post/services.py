@@ -133,7 +133,8 @@ def create_post(author, content, images=(), repost_of=None):
     max_images = settings.QUICKPOST["MAX_IMAGES_PER_POST"]
     if len(images) > max_images:
         raise ValidationError(f"Add at most {max_images} images.", code="too_many_images")
-    text = clean_text(content, POST_MAX_LENGTH, "Post", allow_empty=bool(images) or repost_of is not None)
+    # A quote needs its own text: an empty one would be stored as a plain repost.
+    text = clean_text(content, POST_MAX_LENGTH, "Post", allow_empty=bool(images) and repost_of is None)
     if repost_of is not None:
         _check_repostable(repost_of, author)
     processed = [process_image(upload, POST_IMAGE_SIZE) for upload in images]
@@ -155,8 +156,10 @@ def edit_post(post, editor, content):
     if post.is_plain_repost:
         raise ServiceError("Reposts can't be edited.")
     has_images = post.images.exists()
+    # Emptying a quote's text would turn it into a plain repost (and can clash
+    # with the one-plain-repost-per-post constraint), so quotes keep their text.
     post.content = clean_text(
-        content, POST_MAX_LENGTH, "Post", allow_empty=has_images or post.repost_of_id is not None
+        content, POST_MAX_LENGTH, "Post", allow_empty=has_images and post.repost_of_id is None
     )
     post.edited_at = timezone.now()
     post.save(update_fields=["content", "edited_at", "updated_at"])
