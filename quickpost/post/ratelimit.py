@@ -22,6 +22,13 @@ class RateLimited(Exception):
 
 
 def client_ip(request):
+    """The client's address. Behind a proxy (BEHIND_PROXY=True) REMOTE_ADDR is the
+    proxy itself, which would put every visitor in one bucket, so use the last
+    X-Forwarded-For entry: the one the proxy appended, which a client can't forge."""
+    if getattr(settings, "BEHIND_PROXY", False):
+        forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1].strip()
+        if forwarded:
+            return forwarded
     return request.META.get("REMOTE_ADDR", "unknown")
 
 
