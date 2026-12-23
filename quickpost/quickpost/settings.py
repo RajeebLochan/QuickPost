@@ -103,7 +103,8 @@ DATABASES = {
     # An empty DATABASE_URL (as in .env.example) means "use the SQLite default".
     "default": dj_database_url.parse(
         os.environ.get("DATABASE_URL", "").strip() or f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-        conn_max_age=env_int("DATABASE_CONN_MAX_AGE", 60),
+        # Persistent connections leak under ASGI (Daphne), so they're off by default.
+        conn_max_age=env_int("DATABASE_CONN_MAX_AGE", 0),
         conn_health_checks=True,
     )
 }
